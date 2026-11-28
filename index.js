@@ -1,86 +1,255 @@
-const express = require('express');
-const cors = require('cors');
-const fetch = require('node-fetch');
-const { requireAdmin } = require('./adminAuth');
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TheStadiumBuilder | Custom VRFS Stadium Builds</title>
+  <style>
+    :root {
+      --primary: #5865F2;
+      --primary-hover: #4752C4;
+      --bg-dark: #0f1117;
+      --bg-card: #1a1d29;
+      --text-main: #ffffff;
+      --text-muted: #94a3b8;
+      --accent: #22c55e;
+    }
 
-const app = express();
-app.use(cors());
-app.use(express.json());
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
 
-const CLIENT_ID = process.env.CLIENT_ID;
-const CLIENT_SECRET = process.env.CLIENT_SECRET;
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
 
-// 1. Discord OAuth Config Endpoint
-app.get('/api/auth/config', (req, res) => {
-  res.json({ clientId: CLIENT_ID });
-});
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1.5rem 2rem;
+      background: rgba(15, 17, 23, 0.9);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
 
-// 2. Discord OAuth Code Exchange
-app.post('/api/auth/discord', async (req, res) => {
-  const { code, redirectUri } = req.body;
-  if (!code) return res.status(400).json({ error: 'No code provided' });
+    .logo-area {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
 
-  try {
-    const params = new URLSearchParams({
-      client_id: CLIENT_ID,
-      client_secret: CLIENT_SECRET,
-      grant_type: 'authorization_code',
-      code: code,
-      redirect_uri: redirectUri,
-    });
+    .logo-area h1 {
+      font-size: 1.25rem;
+      letter-spacing: 0.5px;
+    }
 
-    const tokenRes = await fetch('https://discord.com/api/oauth2/token', {
-      method: 'POST',
-      body: params,
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    });
-    const tokenData = await tokenRes.json();
-    if (!tokenRes.ok) throw new Error(tokenData.error_description || 'Failed to exchange token');
+    .nav-actions {
+      display: flex;
+      gap: 1rem;
+      align-items: center;
+    }
 
-    const userRes = await fetch('https://discord.com/api/users/@me', {
-      headers: { Authorization: `Bearer ${tokenData.access_token}` },
-    });
-    const userData = await userRes.json();
-    if (!userRes.ok) throw new Error('Failed to fetch user profile');
+    .btn {
+      background-color: var(--primary);
+      color: white;
+      border: none;
+      padding: 0.6rem 1.2rem;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      text-decoration: none;
+    }
 
-    res.json({
-      token: tokenData.access_token,
-      user: {
-        id: userData.id,
-        username: userData.username,
-        globalName: userData.global_name || userData.username,
-        avatar: userData.avatar ? `https://cdn.discordapp.com/avatars/${userData.id}/${userData.avatar}.png` : null,
+    .btn:hover {
+      background-color: var(--primary-hover);
+      transform: translateY(-1px);
+    }
+
+    .btn-admin {
+      background-color: var(--accent);
+      display: none; /* Unlocked when logged in as admin */
+    }
+
+    .btn-admin:hover {
+      background-color: #16a34a;
+    }
+
+    .hero {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 4rem 2rem;
+      background: linear-gradient(to bottom, rgba(88, 101, 242, 0.05), transparent);
+    }
+
+    .hero h2 {
+      font-size: 3rem;
+      margin-bottom: 1rem;
+      max-width: 800px;
+    }
+
+    .hero p {
+      font-size: 1.2rem;
+      color: var(--text-muted);
+      margin-bottom: 2rem;
+      max-width: 600px;
+    }
+
+    .user-badge {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      background: var(--bg-card);
+      padding: 0.4rem 1rem;
+      border-radius: 30px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .user-badge img {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+    }
+
+    footer {
+      text-align: center;
+      padding: 1.5rem;
+      color: var(--text-muted);
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="logo-area">
+      <h1>🏟️ TheStadiumBuilder</h1>
+    </div>
+    <div class="nav-actions" id="navActions">
+      <!-- Dynamic Auth Area -->
+      <button class="btn" id="loginBtn" onclick="handleDiscordLogin()">
+        Login with Discord
+      </button>
+    </div>
+  </header>
+
+  <main class="hero">
+    <h2>Custom VRFS Stadium Builds</h2>
+    <p>Professional, custom-designed stadiums built for elite VRFS performance, immersive atmosphere, and seamless management.</p>
+    <div style="display: flex; gap: 1rem;">
+      <a href="#build" class="btn">Explore Builds</a>
+      <button class="btn btn-admin" id="adminShield" onclick="openAdminPanel()">🛡️ Admin Panel</button>
+    </div>
+  </main>
+
+  <footer>
+    &copy; 2026 TheStadiumBuilder. All rights reserved.
+  </footer>
+
+  <script>
+    const BOT_API_URL = 'https://thestadiumbuilder.onrender.com';
+
+    // Discord Login Handler
+    async function handleDiscordLogin() {
+      try {
+        const res = await fetch(`${BOT_API_URL}/api/auth/config`);
+        const data = await res.json();
+        const clientId = data.clientId;
+        const redirectUri = window.location.origin + window.location.pathname;
+        window.location.href = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=identify`;
+      } catch (err) {
+        alert('Could not start Discord login. Make sure the backend on Render is running!');
+      }
+    }
+
+    // Check Login State and OAuth Code on Page Load
+    window.addEventListener('DOMContentLoaded', async () => {
+      const urlParams = new URLSearchParams(window.location.search);
+      const code = urlParams.get('code');
+      
+      if (code) {
+        try {
+          const redirectUri = window.location.origin + window.location.pathname;
+          const res = await fetch(`${BOT_API_URL}/api/auth/discord`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code, redirectUri })
+          });
+          const data = await res.json();
+          if (res.ok) {
+            localStorage.setItem('tsb_user', JSON.stringify(data.user));
+            localStorage.setItem('tsb_token', data.token);
+            window.history.replaceState({}, document.title, window.location.pathname);
+            location.reload();
+          } else {
+            alert('Login failed: ' + data.error);
+          }
+        } catch (err) {
+          console.error('Login error:', err);
+        }
+      }
+
+      // Render User Profile & Admin Badge if logged in
+      const savedUser = localStorage.getItem('tsb_user');
+      const navActions = document.getElementById('navActions');
+      const adminShield = document.getElementById('adminShield');
+
+      if (savedUser) {
+        const user = JSON.parse(savedUser);
+        navActions.innerHTML = `
+          <div class="user-badge">
+            ${user.avatar ? `<img src="${user.avatar}" alt="Avatar">` : ''}
+            <span>${user.globalName || user.username}</span>
+          </div>
+          <button class="btn" style="background-color: #ef4444;" onclick="logout()">Logout</button>
+        `;
+
+        // Check if user is admin via backend
+        checkAdminStatus(user.id);
       }
     });
-  } catch (err) {
-    res.status(400).json({ error: err.message });
-  }
-});
 
-// 3. Order Submission Endpoint
-app.post('/api/order', (req, res) => {
-  const { mapSize, stand, itemName, color1, color2, color3 } = req.body;
-  const orderNumber = Math.floor(1000 + Math.random() * 9000);
-  const trackerNumber = `TSB-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
-  
-  res.json({
-    success: true,
-    orderNumber,
-    trackerNumber,
-    price: '14 Credits',
-    dmSent: true,
-    message: 'Order successfully logged and sent to bot queue.'
-  });
-});
+    async function checkAdminStatus(userId) {
+      try {
+        const token = localStorage.getItem('tsb_token');
+        const res = await fetch(`${BOT_API_URL}/api/admin/orders`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (res.ok) {
+          document.getElementById('adminShield').style.display = 'inline-flex';
+        }
+      } catch (e) {
+        console.log('Not an admin or error checking status');
+      }
+    }
 
-// 4. Admin Endpoints
-app.get('/api/admin/orders', requireAdmin, (req, res) => {
-  res.json({ success: true, message: `Welcome admin ${req.adminUser.username}!` });
-});
+    function logout() {
+      localStorage.removeItem('tsb_user');
+      localStorage.removeItem('tsb_token');
+      location.reload();
+    }
 
-app.post('/api/admin/toggle-queue', requireAdmin, (req, res) => {
-  res.json({ success: true, message: 'Queue status toggled successfully!' });
-});
-
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log(`TSB Bot Backend running on port ${PORT}`));
+    function openAdminPanel() {
+      alert('Opening TSB Admin Panel...');
+    }
+  </script>
+</body>
+</html>
