@@ -10,9 +10,9 @@ app.use(express.json());
 const CLIENT_ID = process.env.CLIENT_ID;
 const CLIENT_SECRET = process.env.CLIENT_SECRET;
 
-// Root status check so visiting https://thestadiumbuilder.onrender.com/ confirms it's live
+// Root status check
 app.get('/', (req, res) => {
-  res.send('TSB Bot Backend is live and running!');
+  res.send('TSB Bot Backend is live on Vercel!');
 });
 
 // 1. Discord OAuth Config Endpoint
@@ -87,5 +87,5 @@ app.post('/api/admin/toggle-queue', requireAdmin, (req, res) => {
   res.json({ success: true, message: 'Queue status toggled successfully!' });
 });
 
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log(`TSB Bot Backend running on port ${PORT}`));
+// Export the Express app for Vercel serverless deployment
+module.exports = app;
