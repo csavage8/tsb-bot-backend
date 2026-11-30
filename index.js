@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const fetch = require('node-fetch');
+const { verifyKey, InteractionType, InteractionResponseType } = require('discord-interactions');
 const { requireAdmin } = require('./adminAuth');
 
 const app = express();
@@ -9,6 +10,7 @@ app.use(express.json());
 
 const CLIENT_ID = process.env.CLIENT_ID;
 const CLIENT_SECRET = process.env.CLIENT_SECRET;
+const DISCORD_PUBLIC_KEY = process.env.DISCORD_PUBLIC_KEY;
 
 // Root status check
 app.get('/', (req, res) => {
@@ -85,6 +87,48 @@ app.get('/api/admin/orders', requireAdmin, (req, res) => {
 
 app.post('/api/admin/toggle-queue', requireAdmin, (req, res) => {
   res.json({ success: true, message: 'Queue status toggled successfully!' });
+});
+
+// 5. Discord Slash Command Interactions Webhook
+app.post('/api/interactions', async (req, res) => {
+  const signature = req.headers['x-signature-ed25519'];
+  const timestamp = req.headers['x-signature-timestamp'];
+  
+  if (!signature || !timestamp) {
+    return res.status(401).send('Missing signature headers');
+  }
+
+  const isValidRequest = verifyKey(
+    JSON.stringify(req.body),
+    signature,
+    timestamp,
+    DISCORD_PUBLIC_KEY
+  );
+
+  if (!isValidRequest) {
+    return res.status(401).send('Invalid request signature');
+  }
+
+  const { type, data } = req.body;
+
+  if (type === InteractionType.PING) {
+    return res.json({ type: InteractionResponseType.PONG });
+  }
+
+  if (type === InteractionType.APPLICATION_COMMAND) {
+    const { name } = data;
+
+    if (name === 'order') {
+      return res.json({
+        type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+        data: {
+          content: '🏟️ To place a custom stadium or kit order, please visit our official website dashboard!'
+        }
+      });
+    }
+  }
+
+  return res.status(400).json({ error: 'Unknown interaction type' });
 });
 
 // Export the Express app for Vercel serverless deployment
